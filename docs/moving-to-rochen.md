@@ -24,9 +24,10 @@ Because the address stays `workhub.advancedaluminum.com`, nothing in Supabase ne
 ## How the files get to Rochen
 
 `.github/workflows/deploy-rochen.yml` copies `public/` plus the `.htaccess` to Rochen over
-encrypted FTP (FTPS). It can be run by hand from GitHub's **Actions** tab, and once the
-repository variable `ROCHEN_AUTO_DEPLOY` is `true` it runs on every merge to `main`, the
-same way Netlify does today.
+encrypted FTP (FTPS) on every merge to `main`, the same way Netlify publishes today, and
+can also be run by hand from GitHub's **Actions** tab. Before the DNS switch nobody sees the
+Rochen copy, so this just keeps it in step with Netlify. Setting the repository variable
+`ROCHEN_AUTO_DEPLOY` to `false` pauses it.
 
 ## Steps
 
@@ -45,7 +46,8 @@ Repository **Settings → Secrets and variables → Actions**:
 Never paste the password into a chat or an email.
 
 ### 3. First upload and test (before anyone notices)
-1. **Actions → Deploy to Rochen → Run workflow**. It should finish green in about a minute.
+1. Merging this change runs the first upload (or **Actions → Deploy to Rochen → Run workflow**).
+   It should finish green in about a minute.
 2. Check the files arrived in cPanel **File Manager**.
 3. Optional preview before DNS moves: on one computer, point `workhub.advancedaluminum.com`
    at the Rochen server's IP in the hosts file and open the site. Password sign-in, the
@@ -66,7 +68,6 @@ at the Netlify address) and write down its exact value; that is the rollback. Ch
    the record points at Rochen. Until the certificate is issued (minutes, sometimes an hour)
    browsers may warn, which is why this is done in a quiet time.
 3. Open the site, sign in, and check the dashboard, a job and a bill read.
-4. Set the GitHub variable `ROCHEN_AUTO_DEPLOY` = `true`, so merges go live on Rochen.
 
 ### 6. Rollback (if anything is wrong)
 In Namecheap, delete the `workhub` A record and re-add the `workhub` CNAME with the

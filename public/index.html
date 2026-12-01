@@ -2581,7 +2581,8 @@ textarea.tf { min-height: 420px; font-size: 14.5px; }
     var thisYear = String(new Date().getFullYear());
     var all = Array.from(jobs.values());
     var closed = all.filter(function (j) { return j.status === "closed"; });
-    var years = Array.from(new Set(closed.map(yearOf).filter(Boolean))).sort().reverse();
+    // the current year is always offered (as "YTD"), even before any job closes in it, so a new year shows up on Jan 1
+    var years = Array.from(new Set(closed.map(yearOf).filter(Boolean).concat(thisYear))).sort().reverse();
     var periods = years.concat("All");
     if (!dash.period || periods.indexOf(dash.period) < 0 || (dash.periodAuto && dash.period !== thisYear && periods.indexOf(thisYear) >= 0)) {
       dash.period = periods.indexOf(thisYear) >= 0 ? thisYear : (years[0] || "All");
@@ -2610,7 +2611,7 @@ textarea.tf { min-height: 420px; font-size: 14.5px; }
     var take = done.length
       ? "In " + label + ", <b>" + done.length + "</b> completed job" + (done.length === 1 ? "" : "s") + " brought in <b>" + money(T.rev) + "</b>. " + (done.length === 1 ? "It" : "They") + " earned <b>" + money(T.gross) + "</b> in gross profit (<b>" + pct(T.gm) + "</b>), and overhead of <b>" + money(T.oh) + "</b> left <b class=\"" + (T.net < 0 ? "neg" : "pos") + "\">" + money(T.net) + "</b> in net profit (<b class=\"" + (T.net < 0 ? "neg" : "pos") + "\">" + pct(T.nm) + "</b>)." +
         (T.ohShare !== null ? " Overhead took <b>" + pct(T.ohShare) + "</b> of the gross profit." : "")
-      : "No jobs were completed in " + label + " yet.";
+      : P === thisYear ? "No jobs have been completed in " + P + " yet. They'll show here as each one gets a completed date this year." : "No jobs were completed in " + label + ".";
 
     var cmp = function (k) { return Pv && T.n && isFinite(T[k]) && isFinite(Pv[k]) ? ' · <span class="' + (T[k] - Pv[k] >= 0 ? "pos" : "neg") + '">' + pts(T[k] - Pv[k]) + " vs " + prevY + "</span>" : ""; };
     var tileX = function (id, k, v, d, cls) { return '<div class="tile" id="' + id + '"><span class="lbl">' + k + '</span><span class="big' + (cls ? " " + cls : "") + '">' + v + '</span><span class="small">' + d + "</span></div>"; };

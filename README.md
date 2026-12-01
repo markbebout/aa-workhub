@@ -19,6 +19,7 @@ PDF and Excel reports, and spreadsheet import.
 | Claude features | `supabase/functions/claude/index.ts` | Reads bills and writes insights with the company's Claude API key, kept on the server. |
 | Emailed invoices | `supabase/functions/invoice-inbox/index.ts`, `google/invoice-inbox.gs` | Vendor invoices emailed to the company Gmail are read and filed on their job. |
 | Hosting | `netlify.toml` | Tells Netlify to publish the `public` folder. |
+| Hosting on Rochen | `.github/workflows/deploy-rochen.yml`, `deploy/rochen/.htaccess` | Copies the `public` folder to Rochen. See `docs/moving-to-rochen.md`. |
 
 **Signing in:** people sign in with their email and a password. The first time (and if they
 forget their password) they ask for a 6-digit code by email, sign in with it, and choose a

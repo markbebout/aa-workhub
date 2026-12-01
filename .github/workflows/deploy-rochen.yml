@@ -1,0 +1,64 @@
+# Publishes the app (the public folder) to Rochen web hosting over FTPS.
+#
+# Runs on every merge to main, and when you press "Run workflow" on GitHub (Actions tab).
+# Until DNS points workhub.advancedaluminum.com at Rochen, nobody sees the Rochen copy, so
+# uploading on every merge just keeps it in step with Netlify. To pause uploads, set the
+# repository variable ROCHEN_AUTO_DEPLOY to "false".
+#
+# Repository secrets (Settings -> Secrets and variables -> Actions -> Secrets):
+#   ROCHEN_FTP_SERVER    e.g. ftp.advancedaluminum.com, or the server name Rochen gave you
+#   ROCHEN_FTP_USERNAME  an FTP account made in cPanel just for this, limited to the site folder
+#   ROCHEN_FTP_PASSWORD  that FTP account's password
+# Repository variables (same page, Variables tab):
+#   ROCHEN_SERVER_DIR    the site folder as the FTP account sees it, ending in "/". Use "./"
+#                        when the FTP account's home already is the site folder.
+#   ROCHEN_AUTO_DEPLOY   optional; "false" pauses uploads on merge
+
+name: Deploy to Rochen
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+
+concurrency:
+  group: deploy-rochen
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    if: github.event_name == 'workflow_dispatch' || vars.ROCHEN_AUTO_DEPLOY != 'false'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check the Rochen login is set up
+        env:
+          S: ${{ secrets.ROCHEN_FTP_SERVER }}
+          U: ${{ secrets.ROCHEN_FTP_USERNAME }}
+          P: ${{ secrets.ROCHEN_FTP_PASSWORD }}
+        run: |
+          [ -n "$S" ] || { echo "::error::Secret ROCHEN_FTP_SERVER is missing"; exit 1; }
+          [ -n "$U" ] || { echo "::error::Secret ROCHEN_FTP_USERNAME is missing"; exit 1; }
+          [ -n "$P" ] || { echo "::error::Secret ROCHEN_FTP_PASSWORD is missing"; exit 1; }
+
+      - name: Gather the site files
+        run: |
+          mkdir site
+          cp -R public/. site/
+          cp deploy/rochen/.htaccess site/.htaccess
+          ls -la site
+
+      - name: Upload to Rochen
+        uses: SamKirkland/FTP-Deploy-Action@v4.3.5
+        with:
+          server: ${{ secrets.ROCHEN_FTP_SERVER }}
+          username: ${{ secrets.ROCHEN_FTP_USERNAME }}
+          password: ${{ secrets.ROCHEN_FTP_PASSWORD }}
+          protocol: ftps
+          port: 21
+          local-dir: ./site/
+          server-dir: ${{ vars.ROCHEN_SERVER_DIR || './' }}
+          # Only removes files this workflow put there before; never touches anything else.
+          dangerous-clean-slate: false

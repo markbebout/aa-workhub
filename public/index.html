@@ -2614,18 +2614,20 @@ textarea.tf { min-height: 420px; font-size: 14.5px; }
       : P === thisYear ? "No jobs have been completed in " + P + " yet. They'll show here as each one gets a completed date this year." : "No jobs were completed in " + label + ".";
 
     var cmp = function (k) { return Pv && T.n && isFinite(T[k]) && isFinite(Pv[k]) ? ' · <span class="' + (T[k] - Pv[k] >= 0 ? "pos" : "neg") + '">' + pts(T[k] - Pv[k]) + " vs " + prevY + "</span>" : ""; };
-    // this year's net profit to date, whatever period is picked above, against the same stretch of last year
+    // net profit for the picked year, in dollars against last year: the current year against the same stretch of last year, a past year against the whole year before it
     var today = new Date(), ytdThru = today.toLocaleDateString("en-US", { month: "short", day: "numeric" });
-    var Y = sumUp(closed.filter(function (j) { return yearOf(j) === thisYear; }));
     var lyEnd = new Date(today.getFullYear() - 1, today.getMonth(), today.getDate() + 1);
-    var LY = sumUp(closed.filter(function (j) { var d = completedOn(j); return d && d.getFullYear() === today.getFullYear() - 1 && d < lyEnd; }));
+    var LY = P === thisYear ? sumUp(closed.filter(function (j) { var d = completedOn(j); return d && d.getFullYear() === today.getFullYear() - 1 && d < lyEnd; })) : Pv;
+    var ytdLbl = P === "All" ? "All-time net profit" : P === thisYear ? P + " YTD net profit" : P + " net profit";
+    var ytdSub = (done.length ? done.length + " job" + (done.length === 1 ? "" : "s") + (P === thisYear ? " through " + ytdThru : "") : "No jobs completed" + (P === thisYear ? " yet" : "")) +
+      (LY && LY.n ? ' · <span class="' + (T.net - LY.net >= 0 ? "pos" : "neg") + '">' + signed(T.net - LY.net) + " vs " + (P === thisYear ? "same time " : "") + prevY + "</span>" : "");
     var tileX = function (id, k, v, d, cls) { return '<div class="tile" id="' + id + '"><span class="lbl">' + k + '</span><span class="big' + (cls ? " " + cls : "") + '">' + v + '</span><span class="small">' + d + "</span></div>"; };
     var tiles = '<div class="nd-tiles">' +
       tileX("kpi-revenue", "Revenue completed", done.length ? money(T.rev) : "—", done.length ? done.length + " job" + (done.length === 1 ? "" : "s") + " · avg " + money(T.avg) : "No jobs completed") +
       tileX("kpi-gross", "Gross profit", done.length ? money(T.gross) : "—", done.length ? pct(T.gm) + " gross margin" + cmp("gm") : "—") +
       tileX("kpi-net", "Net profit", done.length ? money(T.net) : "—", done.length ? pct(T.nm) + " net margin" + cmp("nm") : "—", T.net < 0 && done.length ? "neg" : "") +
       tileX("kpi-hour", "Net per team hour", T.hrs ? money(T.perHr, true) : "—", T.hrs ? Math.round(T.hrs).toLocaleString("en-US") + " team hours" : "No hours recorded", T.perHr < 0 ? "neg" : "") +
-      tileX("kpi-ytd", thisYear + " YTD net profit", Y.n ? money(Y.net) : "—", (Y.n ? Y.n + " job" + (Y.n === 1 ? "" : "s") + " through " + ytdThru : "No jobs completed yet") + (LY.n ? ' · <span class="' + (Y.net - LY.net >= 0 ? "pos" : "neg") + '">' + signed(Y.net - LY.net) + " vs same time " + (+thisYear - 1) + "</span>" : ""), Y.n && Y.net < 0 ? "neg" : "") +
+      tileX("kpi-ytd", ytdLbl, done.length ? money(T.net) : "—", ytdSub, done.length && T.net < 0 ? "neg" : "") +
       "</div>";
 
     var wipVal = wip.reduce(function (s, j) { return s + calcEstimate(j).price; }, 0), wipNet = wip.reduce(function (s, j) { return s + calcEstimate(j).net; }, 0);

@@ -1478,6 +1478,22 @@ textarea.tf { min-height: 420px; font-size: 14.5px; }
     if (bm) bm.textContent = target ? "Moved the " + usd2.format(b.amount) + " bill to " + (target.name || "the other job") + "." : "Bill updated.";
   }
 
+  // Bills that belong to this job but aren't on it yet: emailed invoices waiting under
+  // "Needs a job" with this job suggested, and bill files dropped on the Bills tab but not added.
+  // Closing with these outstanding would understate materials and overstate profit.
+  function unfiledBills(j) {
+    var inbox = Array.from(invoices.values()).filter(function (v) { return v.status === "review" && v.jobId === j._id; });
+    var dropped = (pendingByJob.get(j._id) || []).slice();
+    return { inbox: inbox, dropped: dropped };
+  }
+  function unfiledMsg(u) {
+    var parts = [];
+    if (u.inbox.length) parts.push(u.inbox.length + " emailed invoice" + (u.inbox.length === 1 ? "" : "s") + " waiting under Needs a job on the Jobs page");
+    if (u.dropped.length) parts.push(u.dropped.length + " bill file" + (u.dropped.length === 1 ? "" : "s") + " dropped on the Bills tab but not added");
+    if (!parts.length) return "";
+    return "This job has bills that aren't filed yet: " + parts.join(" and ") + ". Add or dismiss " + (u.inbox.length + u.dropped.length === 1 ? "it" : "them") + " before closing, so materials are complete.";
+  }
+
   function renderAutopsy(j) {
     var e = calcEstimate(j), a = calcActual(j), r = jobRates(j);
     var am = $("#aMat");
@@ -1489,8 +1505,10 @@ textarea.tf { min-height: 420px; font-size: 14.5px; }
       var need = [];
       if (!cd) need.push("the completed date");
       if (!a.hrs) need.push("actual team hours");
+      var uf = unfiledBills(j), ufMsg = unfiledMsg(uf);
       if (j.status === "closed") html = '<span class="pill closed">' + (cd ? "Completed " + fmtDate(cd) : "Closed, no completed date") + "</span>";
-      else if (!readOnly) html = '<button class="btn primary" type="button" id="closeJob"' + (need.length ? " disabled" : "") + '>Close job</button><span class="help">' + (need.length ? "Enter " + need.join(" and ") + " first." : "Locks in the autopsy as the final result.") + "</span>";
+      else if (!readOnly) html = '<button class="btn primary" type="button" id="closeJob"' + (need.length || ufMsg ? " disabled" : "") + '>Close job</button><span class="help">' +
+        (need.length ? "Enter " + need.join(" and ") + " first." + (ufMsg ? " " : "") : "") + ufMsg + (need.length || ufMsg ? "" : "Locks in the autopsy as the final result.") + "</span>";
       var dh = $("#aDoneHelp");
       if (dh) {
         var future = cd && cd > today();
@@ -1500,7 +1518,7 @@ textarea.tf { min-height: 420px; font-size: 14.5px; }
       html += readOnly ? "" : '<button class="btn danger" type="button" id="delJob" style="margin-left:auto">Delete job</button>';
       ca.innerHTML = html;
       var cb = $("#closeJob");
-      if (cb) cb.addEventListener("click", function () { j.status = "closed"; j.closedAt = new Date().toISOString(); queueSave(j._id, 0); renderJob(); });
+      if (cb) cb.addEventListener("click", function () { if (unfiledMsg(unfiledBills(j))) { renderJob(); return; } j.status = "closed"; j.closedAt = new Date().toISOString(); queueSave(j._id, 0); renderJob(); });
       var db2 = $("#delJob");
       if (db2) db2.addEventListener("click", function () {
         if (!db2.classList.contains("armed")) { db2.classList.add("armed"); db2.textContent = "Delete permanently?"; setTimeout(function () { if (db2.isConnected) { db2.classList.remove("armed"); db2.textContent = "Delete job"; } }, 4000); return; }
@@ -4509,6 +4527,7 @@ textarea.tf { min-height: 420px; font-size: 14.5px; }
       invoices = next;
       autoFileInvoices();
       if (view.name === "list") renderList();
+      else if (view.name === "job" && view.tab === "closeout" && cur()) updateOutputs();
     }, function () {});
     db.collection("jobs").onSnapshot(function (snap) {
       var seen = new Set();

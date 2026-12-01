@@ -10,7 +10,7 @@
 #   ROCHEN_FTP_USERNAME  an FTP account made in cPanel just for this, limited to the site folder
 #   ROCHEN_FTP_PASSWORD  that FTP account's password
 # Repository variables (same page, Variables tab):
-#   ROCHEN_SERVER_DIR    the site folder as the FTP account sees it, ending in "/". Use "./"
+#   ROCHEN_SERVER_DIR    the site folder as the FTP account sees it, "/" is added if missing. Use "./"
 #                        when the FTP account's home already is the site folder.
 #   ROCHEN_AUTO_DEPLOY   optional; "false" pauses uploads on merge
 
@@ -43,6 +43,16 @@ jobs:
           [ -n "$U" ] || { echo "::error::Secret ROCHEN_FTP_USERNAME is missing"; exit 1; }
           [ -n "$P" ] || { echo "::error::Secret ROCHEN_FTP_PASSWORD is missing"; exit 1; }
 
+      - name: Work out the site folder
+        id: dir
+        env:
+          D: ${{ vars.ROCHEN_SERVER_DIR }}
+        run: |
+          d="${D:-./}"
+          case "$d" in */) ;; *) d="$d/" ;; esac
+          echo "Uploading into: $d"
+          echo "path=$d" >> "$GITHUB_OUTPUT"
+
       - name: Gather the site files
         run: |
           mkdir site
@@ -59,6 +69,6 @@ jobs:
           protocol: ftps
           port: 21
           local-dir: ./site/
-          server-dir: ${{ vars.ROCHEN_SERVER_DIR || './' }}
+          server-dir: ${{ steps.dir.outputs.path }}
           # Only removes files this workflow put there before; never touches anything else.
           dangerous-clean-slate: false

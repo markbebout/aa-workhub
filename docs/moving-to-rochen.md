@@ -52,13 +52,16 @@ Never paste the password into a chat or an email.
    dashboard and reading a bill should all work, because the address is unchanged.
 
 ### 4. Lower the DNS wait time (a day ahead)
-Where advancedaluminum.com's DNS is managed, set the `workhub` record's TTL to 300 seconds
-(5 minutes), so the switch and any rollback take effect quickly.
+advancedaluminum.com's DNS is at **Namecheap**. In Namecheap: **Domain List →
+advancedaluminum.com → Manage → Advanced DNS**. Find the `workhub` CNAME record (it points
+at the Netlify address) and write down its exact value; that is the rollback. Change only its
+**TTL** to **5 min** and save.
 
 ### 5. Switch over (pick a quiet time, for example an evening)
-1. Change the `workhub` DNS record from the Netlify CNAME to Rochen
-   (an **A** record to the Rochen server IP, or whatever cPanel's **Zone Editor** shows).
-   If advancedaluminum.com's DNS is hosted at Rochen, this is in cPanel **Zone Editor**.
+1. In Namecheap **Advanced DNS**, delete the `workhub` CNAME and add an **A Record**:
+   Host `workhub`, Value = the Rochen server IP, TTL 5 min. The main site already lives on
+   Rochen, so the IP is the one on the `@` A record on the same page (cPanel also shows it
+   as **Shared IP Address** on the home page). Leave every other record alone.
 2. In cPanel **SSL/TLS Status**, run **AutoSSL** for `workhub.advancedaluminum.com` once
    the record points at Rochen. Until the certificate is issued (minutes, sometimes an hour)
    browsers may warn, which is why this is done in a quiet time.
@@ -66,7 +69,8 @@ Where advancedaluminum.com's DNS is managed, set the `workhub` record's TTL to 3
 4. Set the GitHub variable `ROCHEN_AUTO_DEPLOY` = `true`, so merges go live on Rochen.
 
 ### 6. Rollback (if anything is wrong)
-Change the `workhub` DNS record back to the Netlify CNAME. With the 5-minute TTL, people are
+In Namecheap, delete the `workhub` A record and re-add the `workhub` CNAME with the
+Netlify value you wrote down in step 4. With the 5-minute TTL, people are
 back on Netlify within minutes. No data is involved, since jobs live in Supabase.
 For this to work, **leave the Netlify site and its custom domain in place** until Rochen has
 run cleanly for about two weeks.
@@ -75,4 +79,4 @@ run cleanly for about two weeks.
 1. In Netlify, stop builds (**Site configuration → Build & deploy → Stop builds**), then
    remove the custom domain and delete the site.
 2. Remove `netlify.toml` from the repository and update the README's hosting notes.
-3. Optionally raise the DNS TTL back to 3600.
+3. In Namecheap, set the `workhub` record's TTL back to Automatic.

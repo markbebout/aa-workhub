@@ -2618,7 +2618,7 @@ textarea.tf { min-height: 420px; font-size: 14.5px; }
     var tiles = '<div class="nd-tiles">' +
       tileX("kpi-revenue", "Revenue completed", done.length ? money(T.rev) : "—", done.length ? done.length + " job" + (done.length === 1 ? "" : "s") + " · avg " + money(T.avg) : "No jobs completed") +
       tileX("kpi-gross", "Gross profit", done.length ? money(T.gross) : "—", done.length ? pct(T.gm) + " gross margin" + cmp("gm") : "—") +
-      tileX("kpi-net", "Net profit", done.length ? money(T.net) : "—", done.length ? pct(T.nm) + " net margin" + cmp("nm") : "—", T.net < 0 && done.length ? "neg" : "") +
+      tileX("kpi-net", P === thisYear ? "YTD net profit" : P === "All" ? "All-time net profit" : P + " net profit", done.length ? money(T.net) : "—", done.length ? pct(T.nm) + " net margin" + cmp("nm") : "—", T.net < 0 && done.length ? "neg" : "") +
       tileX("kpi-hour", "Net per team hour", T.hrs ? money(T.perHr, true) : "—", T.hrs ? Math.round(T.hrs).toLocaleString("en-US") + " team hours" : "No hours recorded", T.perHr < 0 ? "neg" : "") +
       tileX("kpi-est", "Net vs estimate", done.length ? signed(T.net - T.est) : "—", done.length ? "estimated net was " + money(T.est) : "—", done.length && T.net - T.est < 0 ? "neg" : "") +
       "</div>";

@@ -1,0 +1,78 @@
+# Moving WorkHub from Netlify to Rochen
+
+## What has to move (and what doesn't)
+
+WorkHub is a plain website: the files in `public/` and nothing else. Everything that "runs"
+lives in Supabase and stays exactly where it is:
+
+| Piece | Where it runs | Affected by the move? |
+|---|---|---|
+| Screens and math (`public/index.html`, `hub.js`, `config.js`, icons) | The web host | **Yes**, these files get copied to Rochen |
+| Jobs, bills, estimates, team list, sign-in | Supabase | No |
+| Reading bill PDFs and writing insights (`claude` function) | Supabase Edge Functions | No |
+| Admin password resets (`team-admin` function) | Supabase Edge Functions | No |
+| Emailed vendor invoices (`invoice-inbox` + Google script) | Supabase + Google Apps Script | No |
+
+The audit found **no Netlify Functions, no scheduled functions, no redirects and no Netlify
+environment variables**. The only Netlify-specific file is `netlify.toml`, which sets the
+publish folder and a few security / "always load the newest version" headers. Those headers
+are reproduced for Rochen's Apache server in `deploy/rochen/.htaccess`.
+
+Because the address stays `workhub.advancedaluminum.com`, nothing in Supabase needs to change
+(Site URL, redirect URLs and the functions' `ALLOWED_ORIGIN` all stay the same).
+
+## How the files get to Rochen
+
+`.github/workflows/deploy-rochen.yml` copies `public/` plus the `.htaccess` to Rochen over
+encrypted FTP (FTPS). It can be run by hand from GitHub's **Actions** tab, and once the
+repository variable `ROCHEN_AUTO_DEPLOY` is `true` it runs on every merge to `main`, the
+same way Netlify does today.
+
+## Steps
+
+### 1. On Rochen (Mark, in cPanel)
+1. **Domains** (or **Subdomains**): create `workhub.advancedaluminum.com`. Note its document
+   root folder (cPanel usually suggests `workhub.advancedaluminum.com/` or `public_html/workhub/`).
+2. **FTP Accounts**: create an FTP account (for example `deploy@advancedaluminum.com`) whose
+   directory is that document root, with a long random password from a password manager.
+3. Note the FTP server name shown under **Configure FTP Client**.
+
+### 2. On GitHub (Mark)
+Repository **Settings → Secrets and variables → Actions**:
+- Secrets: `ROCHEN_FTP_SERVER`, `ROCHEN_FTP_USERNAME`, `ROCHEN_FTP_PASSWORD`
+- Variable: `ROCHEN_SERVER_DIR` = `./` (when the FTP account's directory is the site folder)
+
+Never paste the password into a chat or an email.
+
+### 3. First upload and test (before anyone notices)
+1. **Actions → Deploy to Rochen → Run workflow**. It should finish green in about a minute.
+2. Check the files arrived in cPanel **File Manager**.
+3. Optional preview before DNS moves: on one computer, point `workhub.advancedaluminum.com`
+   at the Rochen server's IP in the hosts file and open the site. Password sign-in, the
+   dashboard and reading a bill should all work, because the address is unchanged.
+
+### 4. Lower the DNS wait time (a day ahead)
+Where advancedaluminum.com's DNS is managed, set the `workhub` record's TTL to 300 seconds
+(5 minutes), so the switch and any rollback take effect quickly.
+
+### 5. Switch over (pick a quiet time, for example an evening)
+1. Change the `workhub` DNS record from the Netlify CNAME to Rochen
+   (an **A** record to the Rochen server IP, or whatever cPanel's **Zone Editor** shows).
+   If advancedaluminum.com's DNS is hosted at Rochen, this is in cPanel **Zone Editor**.
+2. In cPanel **SSL/TLS Status**, run **AutoSSL** for `workhub.advancedaluminum.com` once
+   the record points at Rochen. Until the certificate is issued (minutes, sometimes an hour)
+   browsers may warn, which is why this is done in a quiet time.
+3. Open the site, sign in, and check the dashboard, a job and a bill read.
+4. Set the GitHub variable `ROCHEN_AUTO_DEPLOY` = `true`, so merges go live on Rochen.
+
+### 6. Rollback (if anything is wrong)
+Change the `workhub` DNS record back to the Netlify CNAME. With the 5-minute TTL, people are
+back on Netlify within minutes. No data is involved, since jobs live in Supabase.
+For this to work, **leave the Netlify site and its custom domain in place** until Rochen has
+run cleanly for about two weeks.
+
+### 7. Retire Netlify (after two good weeks)
+1. In Netlify, stop builds (**Site configuration → Build & deploy → Stop builds**), then
+   remove the custom domain and delete the site.
+2. Remove `netlify.toml` from the repository and update the README's hosting notes.
+3. Optionally raise the DNS TTL back to 3600.

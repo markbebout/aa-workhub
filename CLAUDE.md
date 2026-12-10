@@ -17,6 +17,10 @@ sunrooms, cover areas, screen rooms, rescreens, service work). Static site in `p
 - Emailed vendor invoices: `google/invoice-inbox.gs` (Gmail label "WorkHub Invoices") posts
   attachments to `invoice-inbox`, which writes the `invoices` table. The app files `matched`
   ones as bills (bill id = invoice id) and lists `review` ones on the Jobs page.
+- Vendor price check: agreed prices live in settings row `vendorprices` (Vendor prices page,
+  admins only via `0005_vendor_prices.sql`). `invoice-inbox` reads every invoice line and runs
+  `checkInvoice` (pure code between the "price check" markers); `check.hold` keeps it out of
+  auto-filing, and the Jobs page asks what was done (`check.resolution`) before filing it.
 - Never commit job data or backups (see `.gitignore`).
 - Branding: Advanced Aluminum red `#DD2420`, Barlow Condensed headings, Source Sans 3 body,
   IBM Plex Mono numbers.

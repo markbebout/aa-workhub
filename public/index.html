@@ -249,6 +249,32 @@ button.jrow:hover { background: var(--bg); }
 .inv-list { display: flex; flex-direction: column; gap: 12px; margin-top: 10px; }
 .pcard.inv .pgrid .span2 { grid-column: 1 / -1; }
 .pcard.inv select { width: 100%; font-size: 16px; padding: 10px; border: 0; background: transparent; font-family: var(--font-body); }
+.inbox h3 .count.bad { background: var(--bad); color: #fff; }
+.pcard.held { border-left-color: var(--bad); }
+.pcheck { border-radius: var(--r); padding: 10px 12px; font-size: 13.5px; }
+.pcheck.ok { background: var(--good-soft); color: var(--good); }
+.pcheck.bad { background: var(--bad-soft); color: var(--ink); display: flex; flex-direction: column; gap: 8px; }
+.pcheck.bad strong { color: var(--bad); }
+.pcheck ul { margin: 0; padding-left: 18px; }
+.pcheck .pnotes { color: var(--ink-2); font-size: 12.5px; margin-top: 4px; }
+.pcheck .field { max-width: 420px; }
+.pcheck select { width: 100%; font-size: 16px; padding: 10px; border: 0; background: transparent; font-family: var(--font-body); }
+.oktxt { color: var(--good); font-weight: 600; }
+.vp-tol, .vp-add, .vp-meta { display: flex; flex-wrap: wrap; gap: 12px; align-items: end; }
+.vp-tol .field { width: 230px; }
+.vp-meta .field { width: 260px; }
+.vp-meta { margin-bottom: 12px; }
+.vp-caught { font-size: 14px; margin: 12px 0 0; }
+.vp-msg { font-size: 13.5px; font-weight: 600; margin: 10px 0 0; }
+.vp-msg:empty { display: none; }
+.vp-aka { max-width: 620px; margin-bottom: 10px; }
+.vp-items summary { cursor: pointer; font-weight: 600; color: var(--ink-2); margin-bottom: 6px; }
+.vp-g td { font-weight: 700; font-size: 12px; letter-spacing: .06em; text-transform: uppercase; color: var(--ink-2); padding-top: 14px; }
+.vp-edit td { padding: 4px 6px 4px 0; }
+.vp-in { width: 100%; min-width: 70px; border: 1px solid var(--line); border-radius: 4px; padding: 7px 8px; background: var(--bg); color: var(--ink); font: inherit; }
+.vp-in.wide { min-width: 240px; }
+.vp-in.num { text-align: right; font-family: var(--font-data); max-width: 110px; }
+.pacts .grow { flex: 1; }
 .inv-msg { color: var(--bad); font-size: 13.5px; font-weight: 600; }
 .inv-recent { margin-top: 12px; }
 .inv-recent summary { cursor: pointer; font-weight: 600; color: var(--ink-2); }
@@ -763,6 +789,7 @@ textarea.tf { min-height: 420px; font-size: 14.5px; }
     <button type="button" data-nav="dash" aria-current="page">Dashboard</button>
     <button type="button" data-nav="list">Jobs</button>
     <button type="button" data-nav="est">Field estimator</button>
+    <button type="button" data-nav="vp">Vendor prices</button>
   </nav>
   <div id="banner"></div>
   <section class="panel rates-panel" id="ratesPanel" hidden></section>
@@ -977,9 +1004,10 @@ textarea.tf { min-height: 420px; font-size: 14.5px; }
     else if (view.name === "import") renderImport();
     else if (view.name === "dash") renderDash();
     else if (view.name === "est") renderEst();
+    else if (view.name === "vp") renderVP();
     else { view.name = "list"; renderList(); }
     if (view.name !== "est") document.body.classList.remove("presenting");
-    var section = view.name === "dash" ? "dash" : view.name === "est" ? "est" : "list";
+    var section = view.name === "dash" ? "dash" : view.name === "est" ? "est" : view.name === "vp" ? "vp" : "list";
     document.querySelectorAll("[data-nav]").forEach(function (b) {
       if (b.dataset.nav === section) b.setAttribute("aria-current", "page"); else b.removeAttribute("aria-current");
     });
@@ -1923,7 +1951,30 @@ textarea.tf { min-height: 420px; font-size: 14.5px; }
     });
     if (changed && view.name === "list") renderList();
   }
-  function invReview() { return Array.from(invoices.values()).filter(function (v) { return v.status === "review"; }).sort(function (a, b) { return String(b.receivedAt).localeCompare(String(a.receivedAt)); }); }
+  function invHeld(v) { return !!(v.check && v.check.hold && !(v.check.resolution && v.check.resolution.choice)); }
+  function invReview() { return Array.from(invoices.values()).filter(function (v) { return v.status === "review"; }).sort(function (a, b) { return (invHeld(b) - invHeld(a)) || String(b.receivedAt).localeCompare(String(a.receivedAt)); }); }
+  var INV_FIXES = [["credit", "Asked the vendor for a credit"], ["fixed", "Vendor sent a corrected invoice"], ["update", "The new price is right: update the price sheet"], ["once", "Accept it this one time"]];
+  function invFixWord(c) { var f = INV_FIXES.find(function (x) { return x[0] === c; }); return f ? f[1] : ""; }
+  // What the price check found on an emailed invoice (see supabase/functions/invoice-inbox).
+  function invCheckBlock(inv, idp) {
+    var c = inv.check; if (!c) return "";
+    var linesN = (c.lines || []).length;
+    if (!c.hold) {
+      if (!c.vendorId && !linesN) return "";
+      return '<div class="pcheck ok">' + (c.vendorId ? "Prices match " + esc(c.vendorName) + "'s " + fmtDate(c.sheetDate) + " sheet" : "No price sheet for this vendor yet, so only the math was checked") +
+        (linesN ? " (" + linesN + " line" + (linesN === 1 ? "" : "s") + ")." : ".") +
+        ((c.notes || []).length ? '<ul class="pnotes">' + c.notes.map(function (n) { return "<li>" + esc(n) + "</li>"; }).join("") + "</ul>" : "") + "</div>";
+    }
+    var over = (c.lines || []).filter(function (l) { return l.status === "over"; });
+    var res = c.resolution && c.resolution.choice;
+    return '<div class="pcheck bad"><strong>Price check: ' + c.issues.length + " problem" + (c.issues.length === 1 ? "" : "s") + (num(c.overTotal) > 0 ? ", " + usd2.format(num(c.overTotal)) + " over the agreed prices" : "") + "</strong>" +
+      "<ul>" + c.issues.map(function (t) { return "<li>" + esc(t) + "</li>"; }).join("") + "</ul>" +
+      (over.length ? '<p class="help">How the billed price was converted: ' + over.map(function (l) { return esc(l.desc) + " " + (l.conversion ? "(" + esc(l.conversion) + ")" : "") + " billed " + vpPrice(l.unitPrice) + " per " + esc(l.unit || "unit") + (l.priceQty > 1 ? " of " + l.priceQty : ""); }).join("; ") + ". Check the invoice if this looks wrong.</p>" : "") +
+      ((c.notes || []).length ? '<ul class="pnotes">' + c.notes.map(function (n) { return "<li>" + esc(n) + "</li>"; }).join("") + "</ul>" : "") +
+      '<div class="field"><label for="' + idp + 'x">What did you do about it?</label><div class="input"><select id="' + idp + 'x" data-if="fix"><option value="">Choose…</option>' +
+        INV_FIXES.map(function (f) { var off = f[0] === "update" && !(isAdmin || mode !== "live"); return '<option value="' + f[0] + '"' + (res === f[0] ? " selected" : "") + (off ? " disabled" : "") + ">" + f[1] + (off ? " (admins only)" : "") + "</option>"; }).join("") +
+      "</select></div></div></div>";
+  }
   function invRecent() {
     var since = new Date(Date.now() - 14 * 864e5).toISOString();
     return Array.from(invoices.values()).filter(function (v) { return v.status === "filed" && String(v.filedAt || "") >= since; }).sort(function (a, b) { return String(b.filedAt).localeCompare(String(a.filedAt)); });
@@ -1931,6 +1982,7 @@ textarea.tf { min-height: 420px; font-size: 14.5px; }
   function inboxPanel() {
     var rev = invReview(), rec = invRecent();
     if (!rev.length && !rec.length) return "";
+    var held = rev.filter(invHeld).length;
     var opts = function (sel) {
       var open = sortedJobs().filter(function (j) { return j.status !== "closed"; }), closed = sortedJobs().filter(function (j) { return j.status === "closed"; }).slice(0, 40);
       var o = function (j) { return '<option value="' + esc(j._id) + '"' + (j._id === sel ? " selected" : "") + ">" + esc(j.name || "Untitled job") + (j.location ? " · " + esc(j.location) : "") + "</option>"; };
@@ -1948,7 +2000,7 @@ textarea.tf { min-height: 420px; font-size: 14.5px; }
       if (i.notes) bits.push("<span>" + esc(i.notes) + "</span>");
       var sj = inv.jobId && jobs.get(inv.jobId);
       if (sj && sj.status === "closed") bits.push('<span class="warn">The suggested job is closed. Adding a bill changes its final numbers.</span>');
-      return '<div class="pcard inv" data-inv="' + esc(inv._id) + '">' +
+      return '<div class="pcard inv' + (invHeld(inv) ? " held" : "") + '" data-inv="' + esc(inv._id) + '">' +
         '<div class="phead"><span class="pfile">' + esc(inv.fileName || "Invoice") + '</span><span class="pstat">' + esc(fmtDate(String(inv.receivedAt || "").slice(0, 10))) + "</span></div>" +
         '<div class="pgrid">' +
           '<div class="field"><label for="' + idp + 'd">Date</label><div class="input"><input class="text" type="date" id="' + idp + 'd" data-if="date" value="' + esc(b.date || "") + '"></div></div>' +
@@ -1958,14 +2010,15 @@ textarea.tf { min-height: 420px; font-size: 14.5px; }
           '<div class="field span2"><label for="' + idp + 'j">Job</label><div class="input"><select id="' + idp + 'j" data-if="job">' + opts(inv.jobId) + "</select></div></div>" +
         "</div>" +
         (bits.length ? '<div class="pinfo">' + bits.join("") + "</div>" : "") +
+        invCheckBlock(inv, idp) +
         '<div class="pacts"><button class="btn primary" type="button" data-invadd' + (readOnly ? " disabled" : "") + '>Add to job</button><button class="btn ghost" type="button" data-invdismiss' + (readOnly ? " disabled" : "") + ">Not a job bill</button>" +
           (inv.fileUrl ? '<a class="filelink" href="' + esc(inv.fileUrl) + '" target="_blank" rel="noopener">View invoice</a>' : "") + '<span class="inv-msg" role="status"></span></div>' +
       "</div>";
     };
     var recent = rec.length ? '<details class="inv-recent"' + (rev.length ? "" : " open") + "><summary>Filed from email in the last 2 weeks (" + rec.length + ")</summary><ul>" +
-      rec.slice(0, 25).map(function (inv) { var j = jobs.get(inv.jobId), b = inv.bill || {}; return "<li><span>" + esc(b.vendor || "Invoice") + (b.ref ? " #" + esc(b.ref) : "") + " · " + usd2.format(num(b.amount)) + '</span><span class="jmeta">' + (j ? '<button type="button" class="linkbtn" data-invjob="' + esc(j._id) + '">' + esc(j.name || "Job") + "</button>" : "job removed") + (inv.filedBy ? " · by " + esc(inv.filedBy) : " · automatically") + "</span></li>"; }).join("") + "</ul></details>" : "";
-    return '<section class="panel inbox" id="invInbox"><h3>Emailed invoices' + (rev.length ? ' <span class="count">' + rev.length + " need a job</span>" : "") + "</h3>" +
-      (rev.length ? '<p class="sub">These came in by email, but WorkHub wasn\'t sure which job they belong to. Check the details, pick the job, and add them.</p><div class="inv-list">' + rev.map(card).join("") + "</div>" : '<p class="sub">Every emailed invoice has been filed.</p>') +
+      rec.slice(0, 25).map(function (inv) { var j = jobs.get(inv.jobId), b = inv.bill || {}, ck = inv.check; return "<li><span>" + esc(b.vendor || "Invoice") + (b.ref ? " #" + esc(b.ref) : "") + " · " + usd2.format(num(b.amount)) + (ck && ck.hold ? ' <span class="badtxt">' + usd2.format(num(ck.overTotal)) + " over" + (ck.resolution ? ": " + esc(invFixWord(ck.resolution.choice).toLowerCase()) : "") + "</span>" : ck && ck.vendorId ? ' <span class="oktxt">prices checked</span>' : "") + '</span><span class="jmeta">' + (j ? '<button type="button" class="linkbtn" data-invjob="' + esc(j._id) + '">' + esc(j.name || "Job") + "</button>" : "job removed") + (inv.filedBy ? " · by " + esc(inv.filedBy) : " · automatically") + "</span></li>"; }).join("") + "</ul></details>" : "";
+    return '<section class="panel inbox" id="invInbox"><h3>Emailed invoices' + (held ? ' <span class="count bad">' + held + " price problem" + (held === 1 ? "" : "s") + "</span>" : "") + (rev.length - held ? ' <span class="count">' + (rev.length - held) + " need a job</span>" : "") + "</h3>" +
+      (rev.length ? '<p class="sub">' + (held ? "Invoices with a price problem wait here until someone looks at them. " : "") + 'These came in by email, but WorkHub wasn\'t sure which job they belong to, or found a problem. Check the details, pick the job, and add them.</p><div class="inv-list">' + rev.map(card).join("") + "</div>" : '<p class="sub">Every emailed invoice has been filed.</p>') +
       recent + "</section>";
   }
   function bindInbox() {
@@ -1980,6 +2033,13 @@ textarea.tf { min-height: 420px; font-size: 14.5px; }
         if (!jobId) { msg.textContent = "Pick the job first."; el.querySelector('[data-if="job"]').focus(); return; }
         if (amt === "" || amt === 0) { msg.textContent = "Enter the amount."; el.querySelector('[data-if="amount"]').focus(); return; }
         var b = { date: val("date"), vendor: val("vendor"), ref: val("ref"), amount: amt };
+        if (inv.check && inv.check.hold) {
+          var fix = val("fix");
+          if (!fix) { msg.textContent = "Say what you did about the price problem first."; el.querySelector('[data-if="fix"]').focus(); return; }
+          var ck = clone(inv.check); ck.resolution = { choice: fix, by: myName || "a teammate", at: new Date().toISOString() };
+          invSave(inv._id, { check: ck });
+          if (fix === "update") vpAcceptPrices(inv.check);
+        }
         invSave(inv._id, { bill: b });
         if (fileInvoice(inv, jobId, b)) renderList();
       });
@@ -1990,6 +2050,239 @@ textarea.tf { min-height: 420px; font-size: 14.5px; }
         renderList();
       });
     });
+  }
+
+  /* ---------- vendor prices (agreed price sheets; the invoice-inbox function checks every emailed invoice against them) ---------- */
+  var vprices = { tolPct: 1, minOver: 1, vendors: [] };
+  var vpv = { draft: null, msg: "", busy: false }; // page state: a sheet being added, status line
+  var VP_UNITS = [["ft", "per ft"], ["sqft", "per sq ft"], ["each", "each"], ["roll", "per roll"], ["100", "per 100"], ["1000", "per 1,000"], ["box", "per box"], ["lb", "per lb"], ["gal", "per gallon"]];
+  var VP_STALE_DAYS = 365;
+  function vpUnitWord(u) { var f = VP_UNITS.find(function (x) { return x[0] === u; }); return f ? f[1] : (u || ""); }
+  function vpUnit(s) {
+    var t = String(s || "").toLowerCase().replace(/^\s*(price\s*)?(\/|per)\s*/, "").replace(/[.\s]/g, "");
+    if (/^(ft|feet|foot|lf|linft|lnft)$/.test(t)) return "ft";
+    if (/^(sqft|sf|sqf|squarefoot|squarefeet|ft2)$/.test(t)) return "sqft";
+    if (/^(ea|each|pc|pcs|piece|unit)$/.test(t)) return "each";
+    if (/^(rl|roll|rolls)$/.test(t)) return "roll";
+    if (/^(c|100|c\(100\)|hundred|per100)$/.test(t) || /c\(100\)/.test(t)) return "100";
+    if (/^(m|1000|thousand|per1000)$/.test(t)) return "1000";
+    if (/^(bx|box|boxes|ctn|carton)$/.test(t)) return "box";
+    if (/^(lb|lbs|pound)$/.test(t)) return "lb";
+    if (/^(gal|gallon)$/.test(t)) return "gal";
+    return t.slice(0, 12) || "each";
+  }
+  function vpId(p) { return p + Date.now().toString(36) + Math.random().toString(36).slice(2, 6); }
+  function vpCanEdit() { return !readOnly && (mode !== "live" || isAdmin); }
+  function vpCurrent(v) {
+    var ss = (v.sheets || []).slice().sort(function (a, b) { return String(a.effective).localeCompare(String(b.effective)); });
+    var t = today(), pick = ss[0] || null;
+    ss.forEach(function (s) { if (String(s.effective) <= t) pick = s; });
+    return pick;
+  }
+  function vpDaysOld(s) { var d = ymdToDate(s && s.effective); return d ? Math.floor((Date.now() - d.getTime()) / 864e5) : 0; }
+  function vpPrice(n) { return n === null || n === undefined || n === "" ? "Call" : "$" + (num(n) >= 1 ? num(n).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : String(Math.round(num(n) * 10000) / 10000)); }
+  function saveVPrices() {
+    if (mode === "live" && !readOnly && isAdmin) {
+      var body = clone(vprices); body.updatedAt = new Date().toISOString(); body.updatedBy = myName || "";
+      return db.doc("settings/vendorprices").set(body).then(function () { saveError = false; setSaveState(); return true; }).catch(function (e) { handleWriteError(e); return false; });
+    }
+    return Promise.resolve(mode !== "live");
+  }
+  // Money caught by the price check so far, for the savings line.
+  function vpCaught() {
+    var out = { total: 0, count: 0, byVendor: {} };
+    invoices.forEach(function (inv) {
+      var c = inv.check; if (!c || !(num(c.overTotal) > 0) || inv.status === "dismissed") return;
+      out.total += num(c.overTotal); out.count++;
+      var k = c.vendorName || (inv.bill && inv.bill.vendor) || "Other";
+      out.byVendor[k] = (out.byVendor[k] || 0) + num(c.overTotal);
+    });
+    return out;
+  }
+
+  function renderVP() {
+    var can = vpCanEdit(), dis = can ? "" : " disabled", caught = vpCaught();
+    var head = '<section class="panel"><h3>Vendor prices</h3>' +
+      '<p class="sub">The prices each vendor agreed to charge. WorkHub reads every line of every emailed invoice and checks it against these. An invoice with a price or math problem waits on the Jobs page until someone looks at it.</p>' +
+      (mode === "live" && !isAdmin ? '<p class="help">Only admins can change vendor prices.</p>' : "") +
+      '<div class="vp-tol"><div class="field"><label for="vpTol">Flag a price over by more than</label><div class="input"><input id="vpTol" inputmode="decimal" value="' + esc(String(num(vprices.tolPct) || 0)) + '"' + dis + '><span class="post">%</span></div></div>' +
+      '<div class="field"><label for="vpMin">and at least, per invoice line</label><div class="input"><span class="pre">$</span><input id="vpMin" inputmode="decimal" value="' + esc(num(vprices.minOver).toFixed(2)) + '"' + dis + '></div></div>' +
+      (can ? '<button class="btn" type="button" id="vpTolSave">Save</button>' : "") + "</div>" +
+      (caught.count ? '<p class="vp-caught">Overcharges caught so far: <b>' + usd2.format(caught.total) + "</b> on " + caught.count + " invoice" + (caught.count === 1 ? "" : "s") + " (" +
+        Object.keys(caught.byVendor).map(function (k) { return esc(k) + " " + usd2.format(caught.byVendor[k]); }).join(", ") + ").</p>" : "") +
+      '<p class="vp-msg" id="vpMsg" role="status">' + esc(vpv.msg) + "</p></section>";
+
+    var add = "";
+    if (can) {
+      if (!vpv.draft) {
+        add = '<section class="panel"><h3>Add a price sheet</h3><p class="sub">Upload the vendor\'s price sheet as a PDF, Excel file, CSV or photo. Claude reads it into a list for you to check before saving. Older sheets are kept, and each invoice is checked against the sheet that applied on its date.</p>' +
+          '<div class="vp-add"><div class="field"><label for="vpFile">Price sheet file</label><input type="file" id="vpFile" accept=".pdf,.xlsx,.xls,.csv,image/*"></div>' +
+          '<button class="btn primary" type="button" id="vpRead"' + (vpv.busy ? " disabled" : "") + ">" + (vpv.busy ? '<span class="dots">Reading</span>' : "Read sheet") + '</button>' +
+          '<button class="btn ghost" type="button" id="vpBlank">Or type one in</button></div></section>';
+      } else add = vpDraftPanel();
+    }
+
+    var vendors = (vprices.vendors || []).slice().sort(function (a, b) { return String(a.name).localeCompare(String(b.name)); });
+    var list = vendors.length ? vendors.map(function (v) {
+      var cs = vpCurrent(v), old = (v.sheets || []).filter(function (s) { return s !== cs; }).sort(function (a, b) { return String(b.effective).localeCompare(String(a.effective)); });
+      var age = cs ? vpDaysOld(cs) : 0;
+      var groups = {};
+      (cs ? cs.items : []).forEach(function (it) { (groups[it.g || "Items"] = groups[it.g || "Items"] || []).push(it); });
+      return '<section class="panel vp-vendor" data-vpv="' + esc(v.id) + '"><h3>' + esc(v.name) + "</h3>" +
+        '<p class="sub">' + (cs ? "Prices from " + fmtDate(cs.effective) + " · " + cs.items.length + " items" + (age > VP_STALE_DAYS ? ' · <span class="badtxt">over a year old. Ask for a new sheet.</span>' : "") : "No price sheet yet.") + "</p>" +
+        '<div class="vp-aka"><div class="field"><label for="aka' + esc(v.id) + '">Also matches invoices from (other names or email addresses, separated by commas)</label><div class="input"><input class="text" id="aka' + esc(v.id) + '" data-vpaka value="' + esc(v.aka || "") + '"' + dis + ' autocomplete="off"></div></div></div>' +
+        (cs ? '<details class="vp-items"><summary>See the agreed prices</summary><div class="table-scroll"><table class="bills"><thead><tr><th>Item</th><th>Unit</th><th class="r">Agreed price</th></tr></thead><tbody>' +
+          Object.keys(groups).map(function (g) { return '<tr class="vp-g"><td colspan="3">' + esc(g) + "</td></tr>" + groups[g].map(function (it) { return "<tr><td>" + esc(it.d) + "</td><td>" + esc(vpUnitWord(it.u)) + '</td><td class="money">' + vpPrice(it.p) + "</td></tr>"; }).join(""); }).join("") +
+          "</tbody></table></div></details>" : "") +
+        (old.length ? '<p class="help">Older sheets: ' + old.map(function (s) { return fmtDate(s.effective) + " (" + s.items.length + " item" + (s.items.length === 1 ? "" : "s") + ")" + (can ? ' <button type="button" class="linkbtn" data-vpdel="' + esc(s.id) + '">Delete</button>' : ""); }).join(" · ") + "</p>" : "") +
+        (can ? '<div class="pacts"><button type="button" class="btn ghost" data-vpcopy>Copy current prices into a new sheet</button>' + (cs ? '<button type="button" class="btn ghost danger" data-vpdel="' + esc(cs.id) + '">Delete this sheet</button>' : "") + "</div>" : "") +
+        "</section>";
+    }).join("") : '<div class="empty"><strong>No vendor prices yet</strong>Add a vendor\'s price sheet above, and WorkHub starts checking that vendor\'s invoices.</div>';
+
+    main.innerHTML = head + add + list;
+    bindVP();
+  }
+
+  function vpDraftPanel() {
+    var d = vpv.draft, names = (vprices.vendors || []).map(function (v) { return v.name; });
+    var unitOpts = function (u) { var have = VP_UNITS.some(function (x) { return x[0] === u; }); return (have ? "" : '<option value="' + esc(u) + '" selected>' + esc(u) + "</option>") + VP_UNITS.map(function (x) { return '<option value="' + x[0] + '"' + (x[0] === u ? " selected" : "") + ">" + x[1] + "</option>"; }).join(""); };
+    return '<section class="panel vp-draft"><h3>Check this price sheet</h3>' +
+      '<p class="sub">' + (d.fileName ? "Read from " + esc(d.fileName) + ". " : "") + "Fix anything that's wrong, then save. A blank price means \"call for price\" and isn't checked.</p>" +
+      (d.note ? '<p class="help warn">' + esc(d.note) + "</p>" : "") +
+      '<div class="vp-meta"><div class="field"><label for="vpdV">Vendor</label><div class="input"><input class="text" id="vpdV" list="vpNames" value="' + esc(d.vendor) + '" autocomplete="off"></div><datalist id="vpNames">' + names.map(function (n) { return '<option value="' + esc(n) + '">'; }).join("") + "</datalist></div>" +
+      '<div class="field"><label for="vpdE">Prices start on</label><div class="input"><input class="text" type="date" id="vpdE" value="' + esc(d.effective) + '"></div></div></div>' +
+      '<div class="table-scroll"><table class="bills vp-edit"><thead><tr><th>Group</th><th>Item</th><th>Unit</th><th class="r">Agreed price</th><th></th></tr></thead><tbody>' +
+      d.items.map(function (it, i) {
+        return '<tr data-vpi="' + i + '"><td><input class="vp-in" data-k="g" value="' + esc(it.g || "") + '" aria-label="Group"></td><td><input class="vp-in wide" data-k="d" value="' + esc(it.d) + '" aria-label="Item"></td>' +
+          '<td><select class="vp-in" data-k="u" aria-label="Unit">' + unitOpts(it.u) + '</select></td><td class="money"><input class="vp-in num" data-k="p" inputmode="decimal" value="' + (blank(it.p) ? "" : esc(String(it.p))) + '" aria-label="Agreed price"></td>' +
+          '<td><button type="button" class="btn ghost" data-vprm="' + i + '" aria-label="Remove this row">✕</button></td></tr>';
+      }).join("") + "</tbody></table></div>" +
+      '<div class="pacts"><button type="button" class="btn ghost" id="vpdRow">+ Add a row</button><span class="grow"></span><button type="button" class="btn ghost" id="vpdCancel">Cancel</button><button type="button" class="btn primary" id="vpdSave">Save ' + d.items.length + " prices</button></div></section>";
+  }
+
+  function vpReadDraftInputs() {
+    var d = vpv.draft; if (!d) return;
+    var v = $("#vpdV"), e = $("#vpdE");
+    if (v) d.vendor = v.value.trim(); if (e) d.effective = e.value;
+    main.querySelectorAll("[data-vpi]").forEach(function (tr) {
+      var it = d.items[+tr.dataset.vpi]; if (!it) return;
+      tr.querySelectorAll("[data-k]").forEach(function (f) {
+        var k = f.dataset.k;
+        if (k === "p") { var p = parseField(f.value); it.p = p === "" ? null : p; }
+        else it[k] = f.value.trim();
+      });
+    });
+  }
+
+  function bindVP() {
+    var setMsg = function (t) { vpv.msg = t; var m = $("#vpMsg"); if (m) m.textContent = t; };
+    var ts = $("#vpTolSave");
+    if (ts) ts.addEventListener("click", function () {
+      var t = parseField($("#vpTol").value), m = parseField($("#vpMin").value);
+      vprices.tolPct = t === "" || t < 0 ? 0 : t; vprices.minOver = m === "" || m < 0 ? 0 : m;
+      saveVPrices().then(function (ok) { setMsg(ok ? "Saved. New invoices are checked with these limits." : "That didn't save. Try again."); });
+    });
+    var rd = $("#vpRead");
+    if (rd) rd.addEventListener("click", function () {
+      var f = $("#vpFile").files[0];
+      if (!f) { setMsg("Choose the price sheet file first."); return; }
+      vpv.busy = true; setMsg(""); renderVP();
+      readPriceSheet(f).then(function (draft) { vpv.draft = draft; }).catch(function (e) { vpv.msg = (e && e.message) || "Couldn't read that file."; })
+        .then(function () { vpv.busy = false; renderVP(); });
+    });
+    var bl = $("#vpBlank");
+    if (bl) bl.addEventListener("click", function () { vpv.draft = { vendor: "", effective: today(), fileName: "", items: [{ g: "", d: "", u: "each", p: null }] }; renderVP(); });
+    var dr = $("#vpdRow");
+    if (dr) dr.addEventListener("click", function () { vpReadDraftInputs(); vpv.draft.items.push({ g: "", d: "", u: "each", p: null }); renderVP(); });
+    main.querySelectorAll("[data-vprm]").forEach(function (b) { b.addEventListener("click", function () { vpReadDraftInputs(); vpv.draft.items.splice(+b.dataset.vprm, 1); renderVP(); }); });
+    var dc = $("#vpdCancel");
+    if (dc) dc.addEventListener("click", function () { vpv.draft = null; renderVP(); });
+    var ds = $("#vpdSave");
+    if (ds) ds.addEventListener("click", function () {
+      vpReadDraftInputs();
+      var d = vpv.draft, items = d.items.filter(function (it) { return it.d; });
+      if (!d.vendor) { setMsg("Enter the vendor's name."); $("#vpdV").focus(); return; }
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(d.effective)) { setMsg("Enter the date these prices start."); $("#vpdE").focus(); return; }
+      if (!items.length) { setMsg("Add at least one item."); return; }
+      var key = d.vendor.toLowerCase(), v = (vprices.vendors || []).find(function (x) { return String(x.name).toLowerCase() === key; });
+      if (!v) { v = { id: vpId("v"), name: d.vendor, aka: "", sheets: [] }; vprices.vendors = (vprices.vendors || []).concat([v]); }
+      v.sheets = (v.sheets || []).filter(function (s) { return s.effective !== d.effective; }); // a sheet for the same date replaces the old one
+      v.sheets.push({ id: vpId("s"), effective: d.effective, addedAt: new Date().toISOString(), addedBy: myName || "", fileName: d.fileName || "",
+        items: items.map(function (it, i) { return { id: "i" + (i + 1), g: it.g || "", d: it.d, u: it.u || "each", p: blank(it.p) ? null : Math.round(num(it.p) * 10000) / 10000 }; }) });
+      vpv.draft = null;
+      saveVPrices().then(function (ok) { vpv.msg = ok ? "Saved " + items.length + " prices for " + v.name + ". Invoices from them are checked from now on." : "That didn't save. Try again."; renderVP(); });
+    });
+    main.querySelectorAll(".vp-vendor").forEach(function (sec) {
+      var v = (vprices.vendors || []).find(function (x) { return x.id === sec.dataset.vpv; }); if (!v) return;
+      var aka = sec.querySelector("[data-vpaka]");
+      if (aka) aka.addEventListener("change", function () { v.aka = aka.value.trim(); saveVPrices().then(function (ok) { setMsg(ok ? "Saved." : "That didn't save. Try again."); }); });
+      sec.querySelectorAll("[data-vpdel]").forEach(function (b) {
+        b.addEventListener("click", function () {
+          if (!b.classList.contains("armed")) { b.classList.add("armed"); b.dataset.t = b.textContent; b.textContent = "Delete it?"; setTimeout(function () { if (b.isConnected) { b.classList.remove("armed"); b.textContent = b.dataset.t; } }, 4000); return; }
+          v.sheets = (v.sheets || []).filter(function (s) { return s.id !== b.dataset.vpdel; });
+          if (!v.sheets.length) vprices.vendors = vprices.vendors.filter(function (x) { return x !== v; });
+          saveVPrices().then(function (ok) { vpv.msg = ok ? "Deleted." : "That didn't save. Try again."; renderVP(); });
+        });
+      });
+      var cp = sec.querySelector("[data-vpcopy]");
+      if (cp) cp.addEventListener("click", function () {
+        var cs = vpCurrent(v);
+        vpv.draft = { vendor: v.name, effective: today(), fileName: "", items: cs ? cs.items.map(function (it) { return { g: it.g, d: it.d, u: it.u, p: it.p }; }) : [] };
+        renderVP(); window.scrollTo(0, 0);
+      });
+    });
+  }
+
+  var SHEET_PROMPT =
+    "You are reading a vendor's price sheet for Advanced Aluminum, a Florida company that builds aluminum pool enclosures, patio enclosures and sunrooms. " +
+    "List every item that has a price. Reply with only a JSON object:\n" +
+    '{"vendor": "the vendor\'s company name, or empty string", "effective": "the date the prices start as YYYY-MM-DD, or empty string", ' +
+    '"items": [{"g": "the section heading the item is under", "d": "the item, specific enough to tell it from the others: size, type, gauge, and any stick length, box count or roll size", ' +
+    '"u": "the price unit: ft, sqft, each, roll, 100 (priced per C or per hundred), 1000 (per M or per thousand), box, lb or gal", "p": the price as a number, or null for call for price}]}\n' +
+    "Keep the vendor's own words for items. Do not make up items or prices.";
+  async function readPriceSheet(file) {
+    var name = file.name || "price sheet", low = name.toLowerCase(), text = "", images = [];
+    if (/\.(xlsx|xls|csv)$/.test(low)) {
+      if (!window.XLSX) throw new Error("The spreadsheet reader didn't load. Refresh the page and try again.");
+      var wb = XLSX.read(new Uint8Array(await file.arrayBuffer()), { type: "array" });
+      var rows = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { header: 1, defval: "" });
+      var direct = vpFromRows(rows, name);
+      if (direct) return direct;
+      text = wb.SheetNames.map(function (n) { return "Sheet " + n + ":\n" + XLSX.utils.sheet_to_csv(wb.Sheets[n]); }).join("\n\n").slice(0, 60000);
+    } else if (/\.pdf$/.test(low) || file.type === "application/pdf") {
+      var r = await readPdf(file); text = r.text; images = r.images;
+    } else if (/^image\//.test(file.type)) images = [file];
+    else throw new Error("Use a PDF, Excel file, CSV or photo.");
+    if (!sampleFn) throw new Error("Claude isn't available here, so the sheet can't be read. Use \"Or type one in\", or upload a CSV with Item, Unit and Price columns.");
+    var limits = images.length ? await sampleFn.limits().catch(function () { return null; }) : null;
+    var useImages = images.length && !text && limits && limits.images;
+    if (!text && !useImages) throw new Error("No readable text in this file.");
+    var data = await sampleFn.json(SHEET_PROMPT + (useImages ? "\n\nThe price sheet is in the attached image(s)." : "\n\nPrice sheet text:\n\n" + text), useImages ? { images: images.slice(0, limits.images.maxCount || 3), modelTier: "default" } : { modelTier: "default" });
+    var items = (data && Array.isArray(data.items) ? data.items : []).map(function (it) { var p = parseField(it.p); return { g: String(it.g || "").slice(0, 60), d: String(it.d || "").slice(0, 120), u: vpUnit(it.u), p: p === "" ? null : p }; }).filter(function (it) { return it.d; });
+    if (!items.length) throw new Error("Claude couldn't find any prices in that file.");
+    return { vendor: String(data.vendor || "").slice(0, 80), effective: toIsoDate(data.effective) || today(), fileName: name, items: items,
+      note: "Claude read " + items.length + " prices. Check them against the sheet, especially units, before saving." };
+  }
+  // A spreadsheet with Item and Price columns (and optionally Group and Unit) needs no reading.
+  function vpFromRows(rows, name) {
+    var h = (rows[0] || []).map(function (c) { return String(c).trim().toLowerCase(); });
+    var iD = h.indexOf("item"), iP = h.indexOf("price"), iU = h.indexOf("unit"), iG = h.indexOf("group");
+    if (iD < 0 || iP < 0) return null;
+    var items = rows.slice(1).map(function (r) { var p = parseField(String(r[iP])); return { g: iG >= 0 ? String(r[iG]).trim() : "", d: String(r[iD]).trim(), u: iU >= 0 ? vpUnit(r[iU]) : "each", p: p === "" ? null : p }; }).filter(function (it) { return it.d; });
+    if (!items.length) return null;
+    var m = name.match(/(\d{4}-\d{2}-\d{2})/);
+    var vend = name.replace(/\.(xlsx|xls|csv)$/i, "").replace(/\d{4}-\d{2}-\d{2}/, "").replace(/[_-]+/g, " ").replace(/\s+/g, " ").trim();
+    return { vendor: vend, effective: m ? m[1] : today(), fileName: name, items: items };
+  }
+
+  // "The new price is right": put the billed prices into that vendor's price sheet.
+  function vpAcceptPrices(c) {
+    if (!(isAdmin || mode !== "live")) return;
+    var v = (vprices.vendors || []).find(function (x) { return x.id === c.vendorId; }); if (!v) return;
+    var sh = (v.sheets || []).find(function (x) { return x.id === c.sheetId; }); if (!sh) return;
+    var n = 0;
+    (c.lines || []).forEach(function (l) { if (l.status !== "over" || blank(l.billed)) return; var it = sh.items.find(function (x) { return x.id === l.itemId; }); if (it) { it.p = l.billed; n++; } });
+    if (n) saveVPrices();
   }
 
   /* ---------- insights ---------- */
@@ -4507,6 +4800,9 @@ textarea.tf { min-height: 420px; font-size: 14.5px; }
     db.doc("settings/pricebook").onSnapshot(function (snap) {
       if (snap.exists) { pricebook = mergePricebook(snap.data()); pbBase = pbPrices(pricebook); if (view.name === "est" && ev.sub !== "book") renderEst(); }
     }, function () {});
+    db.doc("settings/vendorprices").onSnapshot(function (snap) {
+      if (snap.exists) { var d = snap.data() || {}; vprices = { tolPct: d.tolPct === undefined ? 1 : num(d.tolPct), minOver: d.minOver === undefined ? 1 : num(d.minOver), vendors: Array.isArray(d.vendors) ? d.vendors : [] }; if (view.name === "vp" && !vpv.draft) renderVP(); }
+    }, function () {});
     db.collection("estimates").onSnapshot(function (snap) {
       var seen = new Set();
       snap.docs.forEach(function (d) {
@@ -4528,6 +4824,7 @@ textarea.tf { min-height: 420px; font-size: 14.5px; }
       invoices = next;
       autoFileInvoices();
       if (view.name === "list") renderList();
+      else if (view.name === "vp" && !vpv.draft) renderVP();
       else if (view.name === "job" && view.tab === "closeout" && cur()) updateOutputs();
     }, function () {});
     db.collection("jobs").onSnapshot(function (snap) {
@@ -4565,7 +4862,7 @@ textarea.tf { min-height: 420px; font-size: 14.5px; }
     Promise.resolve(c.use("downloads")).then(function (d) { downloadsNs = d || null; if (downloadsNs && view.name === "job") renderJob(); }).catch(function () {});
     Promise.all([c.use("db"), c.use("user").catch(function () { return null; })]).then(function (res) {
       var dbNs = res[0], user = res[1];
-      if (user && typeof user.isOwner === "function") Promise.resolve(user.isOwner()).then(function (a) { isAdmin = !!a; if (view.name === "est" && ev.sub === "book") renderBook(); }).catch(function () {});
+      if (user && typeof user.isOwner === "function") Promise.resolve(user.isOwner()).then(function (a) { isAdmin = !!a; if (view.name === "est" && ev.sub === "book") renderBook(); if (view.name === "vp" && !vpv.draft) renderVP(); }).catch(function () {});
       if (user && typeof user.me === "function") Promise.resolve(user.me()).then(function (m) { if (m) myName = m.name || m.email || ""; }).catch(function () {});
       if (!dbNs) { startLocal(); return; }
       if (user && typeof user.can === "function") {

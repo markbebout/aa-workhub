@@ -208,6 +208,25 @@ It now checks every 10 minutes. Emails that reach WorkHub get a second label,
 `WorkHub Invoices/Sent`. Under **Executions** in the script you can see each run and any
 errors.
 
+### 10. Vendor price check
+
+WorkHub reads every line of each emailed invoice and checks the price against the price the
+vendor agreed to. An invoice with a price or math problem is never filed by itself: it waits
+at the top of the **Jobs** page with a red "price problem" tag, showing the item, the billed
+price, the agreed price and how much over it is. To add it to the job, pick what you did about
+it (asked for a credit, got a corrected invoice, the new price is right, or accept it once).
+
+1. **Database.** In **SQL Editor**, run `supabase/migrations/0005_vendor_prices.sql`
+   (only admins can change vendor prices).
+2. **Function.** Open the `invoice-inbox` function, replace its code with the whole of
+   `supabase/functions/invoice-inbox/index.ts`, and **Deploy**.
+3. **Prices.** In WorkHub, open **Vendor prices** and add each vendor's price sheet (PDF,
+   Excel, CSV or photo). Claude reads it into a list; check it, then save. A CSV with
+   `Group, Item, Unit, Price` columns loads without Claude. Units are `ft`, `sqft`, `each`,
+   `roll`, `100` (per C), `1000` (per M), `box`, `lb` or `gal`.
+
+On the same page you set how far over the agreed price is OK (1% and $1.00 a line to start).
+
 ---
 
 ## Day to day

@@ -145,8 +145,11 @@ export function sheetOn(v: Vendor, date: string): Sheet | null {
   for (const s of ss) if (String(s.effective) <= d) pick = s;
   return pick;
 }
-export function currentSheets(vp: VendorPrices, date: string): SheetForPrompt[] {
-  return (vp.vendors ?? []).map((v) => ({ vendor: v, sheet: sheetOn(v, date) })).filter((x): x is SheetForPrompt => !!x.sheet);
+// Sheets to show Claude: only the sender's, when the email address or subject names a vendor
+// (keeps the prompt small; a sheet can hold over a thousand items), else every vendor's.
+export function currentSheets(vp: VendorPrices, date: string, from = "", subject = ""): SheetForPrompt[] {
+  const known = findVendor(vp, "", subject, from);
+  return (known ? [known] : vp.vendors ?? []).map((v) => ({ vendor: v, sheet: sheetOn(v, date) })).filter((x): x is SheetForPrompt => !!x.sheet);
 }
 
 export const LINES_PROMPT =
@@ -310,7 +313,7 @@ Deno.serve(async (req) => {
   if (!apiKey) record.reason = "Claude isn't set up, so this needs to be entered by hand.";
   else {
     try {
-      const r = await readWithClaude(apiKey, b64, type, buildPrompt(candidates, { from: String(record.from), subject: String(record.subject) }, currentSheets(vp, receivedDay)));
+      const r = await readWithClaude(apiKey, b64, type, buildPrompt(candidates, { from: String(record.from), subject: String(record.subject) }, currentSheets(vp, receivedDay, String(record.from), String(record.subject))));
       const amount = num(r.total);
       record.bill = { date: isoDate(r.date), vendor: String(r.vendor ?? "").slice(0, 80), ref: String(r.invoiceNumber ?? "").slice(0, 40), amount };
       record.info = {

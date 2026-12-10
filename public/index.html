@@ -2271,7 +2271,7 @@ textarea.tf { min-height: 420px; font-size: 14.5px; }
     var items = rows.slice(1).map(function (r) { var p = parseField(String(r[iP])); return { g: iG >= 0 ? String(r[iG]).trim() : "", d: String(r[iD]).trim(), u: iU >= 0 ? vpUnit(r[iU]) : "each", p: p === "" ? null : p }; }).filter(function (it) { return it.d; });
     if (!items.length) return null;
     var m = name.match(/(\d{4}-\d{2}-\d{2})/);
-    var vend = name.replace(/\.(xlsx|xls|csv)$/i, "").replace(/\d{4}-\d{2}-\d{2}/, "").replace(/[_-]+/g, " ").trim();
+    var vend = name.replace(/\.(xlsx|xls|csv)$/i, "").replace(/\d{4}-\d{2}-\d{2}/, "").replace(/[_-]+/g, " ").replace(/\s+/g, " ").trim();
     return { vendor: vend, effective: m ? m[1] : today(), fileName: name, items: items };
   }
 
